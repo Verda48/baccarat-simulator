@@ -7,7 +7,8 @@
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Bodoni+Moda:wght@500;700&family=DM+Mono:wght@400;500&family=Zen+Kaku+Gothic+New:wght@400;500;700&display=swap">
 <style>
 :root {
-  /* レイアウト: 中央寄せの1カラム。上から テーブル(2つの手札を横一列) → 結果 → 操作 → 出目表 → ルール */
+  /* レイアウト: 中央寄せの1カラム。上にタブ(テーブル / 記録 / ルール)。
+     テーブルは 手札(横一列) → 結果 → 賭けるマス → チップ → 操作 の順 */
   --felt: #0d3b2f;
   --felt-deep: #072a21;
   --line: #c9a65a;
@@ -18,8 +19,11 @@
   --player: #2f6fd6;
   --banker: #c9372c;
   --tie: #23865a;
+  --win: #8fd5ae;
+  --lose: #e39a92;
   --suit-red: #c0281f;
   --rule: rgba(201, 166, 90, 0.32);
+  --panel: rgba(0, 0, 0, 0.18);
   --font-display: 'Bodoni Moda', 'Didot', 'Times New Roman', serif;
   --font-body: 'Zen Kaku Gothic New', 'Hiragino Kaku Gothic ProN', 'Yu Gothic', 'Noto Sans JP', sans-serif;
   --font-mono: 'DM Mono', ui-monospace, 'SFMono-Regular', Menlo, monospace;
@@ -40,14 +44,17 @@ body {
   padding-left: max(16px, env(safe-area-inset-left, 0px));
   padding-right: max(16px, env(safe-area-inset-right, 0px));
 }
+button { font-family: inherit; color: inherit; }
+[hidden] { display: none !important; }
 
 .wrap {
   max-width: 720px;
   margin: 0 auto;
   display: flex;
   flex-direction: column;
-  gap: 22px;
+  gap: 20px;
 }
+.view { display: flex; flex-direction: column; gap: 22px; min-width: 0; }
 
 /* ---------- ヘッダー ---------- */
 .eyebrow {
@@ -67,9 +74,53 @@ h1 {
 }
 .sub { margin: 0; color: var(--muted); font-size: 14px; }
 .status { display: flex; flex-wrap: wrap; gap: 8px 28px; margin-top: 12px; }
-.stat { display: flex; flex-direction: column; min-width: 0; }
-.stat span { font-size: 12px; color: var(--muted); }
-.stat b { font-family: var(--font-mono); font-weight: 500; font-size: 20px; font-variant-numeric: tabular-nums; }
+.stat-top { display: flex; flex-direction: column; min-width: 0; }
+.stat-top span { font-size: 12px; color: var(--muted); }
+.stat-top b { font-family: var(--font-mono); font-weight: 500; font-size: 20px; font-variant-numeric: tabular-nums; }
+.stat-top b.pos { color: var(--win); }
+.stat-top b.neg { color: var(--lose); }
+
+/* ---------- タブ ---------- */
+.tabs {
+  display: flex;
+  gap: 4px;
+  padding: 4px;
+  border: 1px solid var(--rule);
+  border-radius: 999px;
+  background: var(--panel);
+  align-self: stretch;
+}
+.tab {
+  flex: 1;
+  min-width: 0;
+  border: 0;
+  border-radius: 999px;
+  background: transparent;
+  padding: 8px 10px;
+  font-size: 14px;
+  font-weight: 500;
+  color: var(--muted);
+  cursor: pointer;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  white-space: nowrap;
+}
+.tab[aria-selected="true"] { background: var(--line); color: #1b1608; font-weight: 700; }
+.tab:focus-visible { outline: 2px solid #fff; outline-offset: 2px; }
+.badge {
+  font-family: var(--font-mono);
+  font-size: 11px;
+  min-width: 1.8em;
+  padding: 0 6px;
+  border-radius: 999px;
+  background: rgba(201, 166, 90, 0.22);
+  color: var(--line);
+  line-height: 1.7;
+  font-variant-numeric: tabular-nums;
+}
+.tab[aria-selected="true"] .badge { background: rgba(27, 22, 8, 0.2); color: #1b1608; }
 
 /* ---------- テーブル ---------- */
 .table {
@@ -79,7 +130,7 @@ h1 {
 }
 .hand {
   border: 1px solid var(--rule);
-  background: rgba(0, 0, 0, 0.18);
+  background: var(--panel);
   border-radius: 6px;
   padding: 14px;
   min-width: 0;
@@ -142,41 +193,90 @@ h1 {
 .tag.T { background: var(--tie); }
 .score { font-family: var(--font-mono); font-size: 15px; font-variant-numeric: tabular-nums; }
 .pay { flex-basis: 100%; margin: 0; font-size: 14px; color: var(--muted); }
+.pay strong { color: var(--text); font-weight: 700; }
+.pay .pos { color: var(--win); }
+.pay .neg { color: var(--lose); }
 .pay.warn { color: #f0b9a8; }
 
-/* ---------- 操作 ---------- */
-.controls { display: flex; flex-direction: column; gap: 16px; }
-fieldset { border: 0; padding: 0; margin: 0; min-width: 0; }
-legend { padding: 0; margin-bottom: 6px; font-size: 12px; color: var(--muted); letter-spacing: 0.06em; }
-.seg { position: relative; display: grid; gap: 6px; }
-.seg.four { grid-template-columns: repeat(4, 1fr); }
-.seg.three { grid-template-columns: repeat(3, 1fr); }
-.seg input { position: absolute; opacity: 0; pointer-events: none; }
-.seg label {
+/* ---------- 賭けるマス ---------- */
+.spots { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; }
+.spot {
+  min-width: 0;
+  min-height: 92px;
+  padding: 10px;
+  border: 1px solid rgba(255, 255, 255, 0.22);
+  border-radius: 6px;
+  background: var(--panel);
+  cursor: pointer;
+  text-align: left;
   display: flex;
   flex-direction: column;
-  align-items: center;
-  gap: 0;
-  padding: 9px 4px;
-  min-width: 0;
+  justify-content: space-between;
+  gap: 8px;
+  transition: border-color 0.2s, background 0.2s;
+}
+.spot:hover:not(:disabled) { border-color: var(--line); }
+.spot:focus-visible { outline: 2px solid var(--line); outline-offset: 2px; }
+.spot:disabled { cursor: default; opacity: 0.7; }
+.spot-top { display: flex; flex-direction: column; gap: 0; }
+.spot-name { display: flex; align-items: center; gap: 6px; font-weight: 700; font-size: 14px; }
+.spot-odds { font-family: var(--font-mono); font-size: 11px; color: var(--muted); }
+.spot-stake { display: flex; align-items: center; gap: 6px; min-height: 28px; font-family: var(--font-mono); font-size: 15px; font-variant-numeric: tabular-nums; color: var(--line); }
+.spot.has-bet { border-color: var(--line); background: rgba(201, 166, 90, 0.12); }
+
+.chip {
+  width: 50px;
+  height: 50px;
+  flex: none;
+  border: 0;
+  border-radius: 50%;
+  position: relative;
+  display: grid;
+  place-items: center;
+  cursor: pointer;
+  font-family: var(--font-display);
+  font-weight: 700;
+  font-size: 15px;
+  line-height: 1;
+  color: #1b1408;
+  background: radial-gradient(circle at 50% 32%, #fbf6e9, #e6d9ba 62%, #c9b489);
+  box-shadow: 0 4px 10px -4px rgba(0, 0, 0, 0.9), inset 0 0 0 3px rgba(255, 255, 255, 0.45), inset 0 0 0 7px rgba(120, 96, 52, 0.22);
+  transition: transform 0.18s;
+}
+.chip::after { content: ""; position: absolute; inset: 5px; border-radius: 50%; border: 1.5px dashed rgba(27, 20, 8, 0.4); }
+.chip.c25 { background: radial-gradient(circle at 50% 32%, #5fa98a, #2e7d5b 62%, #1d553d); color: #f2fbef; }
+.chip.c100 { background: radial-gradient(circle at 50% 32%, #d0705f, #a63a32 62%, #73231d); color: #fff3ec; }
+.chip.c500 { background: radial-gradient(circle at 50% 32%, #6a5c7e, #3b3149 62%, #241e2e); color: #efdab0; }
+.chip.c25::after, .chip.c100::after { border-color: rgba(255, 255, 255, 0.4); }
+.chip.c500::after { border-color: rgba(239, 218, 176, 0.45); }
+.chip:hover { transform: translateY(-2px); }
+.chip:focus-visible { outline: 2px solid #fff; outline-offset: 3px; }
+.chip[aria-pressed="true"] { transform: translateY(-6px); box-shadow: 0 0 0 2px var(--line), 0 10px 18px -8px rgba(0, 0, 0, 0.95), inset 0 0 0 3px rgba(255, 255, 255, 0.5); }
+.mini-chip { width: 24px; height: 24px; font-size: 9px; box-shadow: 0 2px 5px -2px rgba(0, 0, 0, 0.9), inset 0 0 0 2px rgba(255, 255, 255, 0.4); cursor: default; }
+.mini-chip::after { inset: 3px; border-width: 1px; }
+.mini-chip:hover { transform: none; }
+
+.chiprow { display: flex; align-items: center; justify-content: space-between; gap: 10px 16px; flex-wrap: wrap; padding-top: 6px; }
+.chips { display: flex; gap: 10px; flex-wrap: wrap; }
+.readout { display: flex; align-items: baseline; gap: 8px; font-size: 12px; color: var(--muted); }
+.readout b { font-family: var(--font-mono); font-size: 20px; font-weight: 500; color: var(--line); font-variant-numeric: tabular-nums; }
+.readout b.zero { color: var(--muted); }
+
+/* ---------- 操作 ---------- */
+.controls { display: flex; flex-direction: column; gap: 14px; }
+.actions { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; }
+.btn {
+  min-height: 42px;
+  padding: 8px 10px;
   border: 1px solid rgba(255, 255, 255, 0.22);
   border-radius: 4px;
-  background: rgba(0, 0, 0, 0.2);
-  cursor: pointer;
+  background: var(--panel);
   font-size: 14px;
-  font-weight: 500;
-  text-align: center;
+  cursor: pointer;
 }
-.seg label small { font-family: var(--font-mono); font-size: 11px; color: var(--muted); }
-.seg input:checked + label { color: #fff; border-color: transparent; }
-.seg input:checked + label small { color: rgba(255, 255, 255, 0.85); }
-.seg input[value="P"]:checked + label { background: var(--player); }
-.seg input[value="B"]:checked + label { background: var(--banker); }
-.seg input[value="T"]:checked + label { background: var(--tie); }
-.seg input[value="none"]:checked + label { background: #4a5f57; }
-.seg input[name="bet"]:checked + label { background: #4a5f57; }
-.seg input:focus-visible + label { outline: 2px solid var(--line); outline-offset: 2px; }
-
+.btn:hover:not(:disabled) { border-color: var(--line); }
+.btn:focus-visible { outline: 2px solid var(--line); outline-offset: 2px; }
+.btn:disabled { opacity: 0.45; cursor: default; }
 .deal {
   width: 100%;
   min-height: 52px;
@@ -194,55 +294,72 @@ legend { padding: 0; margin-bottom: 6px; font-size: 12px; color: var(--muted); l
 .opt { display: flex; align-items: center; gap: 10px; font-size: 14px; cursor: pointer; }
 .opt input { width: 20px; height: 20px; margin: 0; accent-color: var(--line); }
 
-/* ---------- 出目表 ---------- */
+/* ---------- 記録 ---------- */
+.panel { border: 1px solid var(--rule); border-radius: 6px; background: var(--panel); padding: 14px; min-width: 0; }
 .section-head { display: flex; justify-content: space-between; align-items: baseline; gap: 12px; margin-bottom: 10px; }
 h2 { font-size: 15px; margin: 0; letter-spacing: 0.06em; }
 .link-btn { background: none; border: 0; padding: 4px 0; color: var(--muted); font: 13px var(--font-body); text-decoration: underline; cursor: pointer; }
-.beads {
-  display: grid;
-  grid-template-rows: repeat(6, 28px);
-  grid-auto-flow: column;
-  grid-auto-columns: 28px;
-  gap: 4px;
-  overflow-x: auto;
-  padding-bottom: 6px;
-}
-.bead {
-  width: 28px;
-  height: 28px;
-  border-radius: 50%;
-  display: grid;
-  place-items: center;
-  font-family: var(--font-mono);
-  font-size: 12px;
-  font-weight: 500;
-  color: #fff;
-}
-.bead.P { background: var(--player); }
-.bead.B { background: var(--banker); }
-.bead.T { background: var(--tie); }
-.bead.empty { border: 1px solid rgba(255, 255, 255, 0.12); }
-.ratio { display: flex; height: 8px; border-radius: 4px; overflow: hidden; margin-top: 12px; background: rgba(255, 255, 255, 0.08); }
-.ratio i { display: block; min-width: 0; }
-.ratio .P { background: var(--player); }
-.ratio .B { background: var(--banker); }
-.ratio .T { background: var(--tie); }
-.counts { display: flex; flex-wrap: wrap; gap: 4px 18px; margin-top: 8px; font-size: 13px; font-family: var(--font-mono); font-variant-numeric: tabular-nums; }
-.counts span { color: var(--muted); }
+.link-btn.armed { color: #f0b9a8; }
+
+.road { display: flex; gap: 3px; overflow-x: auto; padding-bottom: 6px; }
+.road-col { display: grid; grid-template-rows: repeat(6, 24px); gap: 3px; flex: none; }
+.road-cell { width: 24px; height: 24px; position: relative; display: grid; place-items: center; border-radius: 3px; background: rgba(255, 255, 255, 0.03); }
+.road-cell i { width: 18px; height: 18px; border-radius: 50%; display: block; }
+.road-cell.P i { background: var(--player); }
+.road-cell.B i { background: var(--banker); }
+.road-cell u { position: absolute; right: 2px; bottom: -1px; font-size: 11px; text-decoration: none; color: #7ee0ae; line-height: 1; text-shadow: 0 0 4px #000; }
+.legend { display: flex; flex-wrap: wrap; gap: 6px 14px; margin-top: 8px; font-size: 12px; color: var(--muted); }
+.legend span { display: flex; align-items: center; gap: 6px; }
+.legend i { width: 10px; height: 10px; border-radius: 50%; display: inline-block; }
+
+.rate { display: grid; grid-template-columns: 76px 1fr 44px; align-items: center; gap: 10px; margin: 8px 0; font-size: 13px; }
+.rate-bar { height: 6px; border-radius: 3px; background: rgba(255, 255, 255, 0.1); overflow: hidden; }
+.rate-bar i { display: block; height: 100%; border-radius: 3px; transition: width 0.4s; }
+.rate-bar .P { background: var(--player); }
+.rate-bar .B { background: var(--banker); }
+.rate-bar .T { background: var(--tie); }
+.rate-v { text-align: right; font-family: var(--font-mono); font-variant-numeric: tabular-nums; }
+.facts { display: flex; justify-content: space-between; align-items: baseline; gap: 12px; margin-top: 12px; padding-top: 10px; border-top: 1px solid var(--rule); font-size: 13px; color: var(--muted); }
+.facts b { font-family: var(--font-mono); font-size: 16px; font-weight: 500; color: var(--text); }
+.facts b.st-B { color: #ee8a80; }
+.facts b.st-P { color: #7fabee; }
+.facts b.st-T { color: #7ee0ae; }
+
+.log-wrap { overflow-x: auto; }
+.log-table { width: 100%; min-width: 440px; border-collapse: collapse; font-size: 14px; }
+.log-table th { text-align: left; font-weight: 500; font-size: 12px; color: var(--muted); padding: 0 8px 8px; border-bottom: 1px solid var(--rule); white-space: nowrap; }
+.log-table td { padding: 8px; border-bottom: 1px solid rgba(255, 255, 255, 0.08); white-space: nowrap; vertical-align: middle; }
+.log-table th:last-child, .log-table td:last-child { text-align: right; }
+.log-i { font-family: var(--font-mono); font-size: 12px; color: var(--muted); }
+.log-cards { font-family: var(--font-display); letter-spacing: 0.03em; }
+.log-cards .r { color: var(--lose); }
+.log-cards b { margin-left: 8px; font-family: var(--font-mono); font-weight: 500; color: var(--line); }
+.res { display: inline-flex; align-items: center; gap: 6px; font-size: 13px; }
+.res::before { content: ""; width: 9px; height: 9px; border-radius: 50%; }
+.res.P::before { background: var(--player); }
+.res.B::before { background: var(--banker); }
+.res.T::before { background: var(--tie); }
+.sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
+.log-net { font-family: var(--font-mono); font-variant-numeric: tabular-nums; }
+.log-net.pos { color: var(--win); }
+.log-net.neg { color: var(--lose); }
+.log-net.flat { color: var(--muted); }
+.log-empty { margin: 0; color: var(--muted); font-size: 14px; padding: 12px 2px; }
 
 /* ---------- ルール ---------- */
-details { border-top: 1px solid var(--rule); padding-top: 14px; }
-summary { cursor: pointer; font-weight: 700; letter-spacing: 0.06em; }
-.rules { margin-top: 12px; color: var(--muted); font-size: 14px; }
-.rules ul { margin: 0 0 12px; padding-left: 1.2em; }
+.rules h3 { font-size: 14px; margin: 18px 0 6px; letter-spacing: 0.06em; color: var(--line); }
+.rules h3:first-child { margin-top: 0; }
+.rules { color: var(--muted); font-size: 14px; }
+.rules ul { margin: 0 0 8px; padding-left: 1.2em; }
 .rules li { margin-bottom: 4px; }
+.rules strong { color: var(--text); font-weight: 500; }
 .scroll-x { overflow-x: auto; }
-table { border-collapse: collapse; width: 100%; font-size: 14px; }
-th, td { text-align: left; padding: 6px 10px; border-bottom: 1px solid rgba(255, 255, 255, 0.12); white-space: nowrap; }
-th { color: var(--text); font-weight: 500; }
-.fine { margin: 16px 0 0; font-size: 12px; color: var(--muted); }
+table.ref { border-collapse: collapse; width: 100%; font-size: 14px; }
+table.ref th, table.ref td { text-align: left; padding: 6px 10px; border-bottom: 1px solid rgba(255, 255, 255, 0.12); white-space: nowrap; }
+table.ref th { color: var(--text); font-weight: 500; }
+.fine { margin: 0; font-size: 12px; color: var(--muted); }
 
-/* 狭い画面でも横一列を保つため、手札まわりを小さくする */
+/* 狭い画面でも手札を横一列に保つため、手札まわりを小さくする */
 @media (max-width: 560px) {
   .table { gap: 8px; }
   .hand { padding: 10px; }
@@ -254,92 +371,154 @@ th { color: var(--text); font-weight: 500; }
   .card .s { top: 18px; left: 5px; font-size: 10px; }
   .card .big { font-size: 22px; margin-top: 10px; }
   .note { font-size: 12px; }
+  .spot { padding: 8px; min-height: 84px; }
+  .chip { width: 46px; height: 46px; }
+  .chips { gap: 8px; }
+  /* 出目表を、スマホ幅でも損益まで横スクロールなしで見えるようにする */
+  .log-table { min-width: 0; font-size: 12px; }
+  .log-table th { padding: 0 4px 6px; font-size: 11px; }
+  .log-table td { padding: 7px 4px; }
+  .log-cards b { margin-left: 5px; }
+  .res { font-size: 12px; gap: 4px; }
 }
 
 @media (prefers-reduced-motion: reduce) {
   .card.fresh { animation: none; }
-  .hand { transition: none; }
+  .hand, .rate-bar i, .chip { transition: none; }
 }
 </style>
 </head>
 <body>
 
-
 <div class="wrap">
   <header>
     <p class="eyebrow">Punto Banco</p>
     <h1>バカラシミュレーター</h1>
-    <p class="sub">プレイヤーとバンカーに2枚ずつ配り、ルールに合えば3枚目を引きます。</p>
+    <p class="sub">プレイヤー・タイ・バンカーに同時に賭けて、結果を記録できます。</p>
     <div class="status">
-      <div class="stat"><span>持ちチップ</span><b id="balance">1,000</b></div>
-      <div class="stat"><span>シューの残り枚数</span><b id="shoe">416</b></div>
+      <div class="stat-top"><span>持ちチップ</span><b id="balance">1,000</b></div>
+      <div class="stat-top"><span>前回の損益</span><b id="lastnet">±0</b></div>
+      <div class="stat-top"><span>シューの残り枚数</span><b id="shoe">416</b></div>
     </div>
   </header>
 
-  <section class="table" aria-label="テーブル">
-    <article class="hand" id="hand-P">
-      <div class="hand-head">
-        <span class="name"><span class="dot P"></span>プレイヤー</span>
-        <span class="total" id="total-P" aria-label="プレイヤーの合計">–</span>
-      </div>
-      <div class="cards" id="cards-P"></div>
-      <p class="note" id="note-P"></p>
-    </article>
-    <article class="hand" id="hand-B">
-      <div class="hand-head">
-        <span class="name"><span class="dot B"></span>バンカー</span>
-        <span class="total" id="total-B" aria-label="バンカーの合計">–</span>
-      </div>
-      <div class="cards" id="cards-B"></div>
-      <p class="note" id="note-B"></p>
-    </article>
-  </section>
+  <div class="tabs" role="tablist" aria-label="表示の切り替え">
+    <button class="tab" role="tab" id="tab-table" aria-controls="view-table" aria-selected="true">テーブル</button>
+    <button class="tab" role="tab" id="tab-record" aria-controls="view-record" aria-selected="false" tabindex="-1">記録<span class="badge" id="badge">0</span></button>
+    <button class="tab" role="tab" id="tab-rules" aria-controls="view-rules" aria-selected="false" tabindex="-1">ルール</button>
+  </div>
 
-  <div class="result" id="result" role="status" aria-live="polite"></div>
+  <!-- ===== テーブル ===== -->
+  <div class="view" id="view-table" role="tabpanel" aria-labelledby="tab-table">
+    <section class="table" aria-label="テーブル">
+      <article class="hand" id="hand-P">
+        <div class="hand-head">
+          <span class="name"><span class="dot P"></span>プレイヤー</span>
+          <span class="total" id="total-P" aria-label="プレイヤーの合計">–</span>
+        </div>
+        <div class="cards" id="cards-P"></div>
+        <p class="note" id="note-P"></p>
+      </article>
+      <article class="hand" id="hand-B">
+        <div class="hand-head">
+          <span class="name"><span class="dot B"></span>バンカー</span>
+          <span class="total" id="total-B" aria-label="バンカーの合計">–</span>
+        </div>
+        <div class="cards" id="cards-B"></div>
+        <p class="note" id="note-B"></p>
+      </article>
+    </section>
 
-  <section class="controls" aria-label="操作">
-    <fieldset>
-      <legend>賭け先</legend>
-      <div class="seg four">
-        <input type="radio" name="side" id="side-P" value="P" checked><label for="side-P">プレイヤー<small>×1</small></label>
-        <input type="radio" name="side" id="side-B" value="B"><label for="side-B">バンカー<small id="bank-odds">×0.95</small></label>
-        <input type="radio" name="side" id="side-T" value="T"><label for="side-T">タイ<small>×8</small></label>
-        <input type="radio" name="side" id="side-none" value="none"><label for="side-none">観戦<small>賭けなし</small></label>
+    <div class="result" id="result" role="status" aria-live="polite"></div>
+
+    <section class="controls" aria-label="賭けと操作">
+      <div class="spots" role="group" aria-label="賭けるマス">
+        <button class="spot" type="button" data-spot="P" aria-label="プレイヤーに賭ける">
+          <span class="spot-top"><span class="spot-name"><span class="dot P"></span>プレイヤー</span><span class="spot-odds">×1</span></span>
+          <span class="spot-stake" data-stake="P"></span>
+        </button>
+        <button class="spot" type="button" data-spot="T" aria-label="タイに賭ける">
+          <span class="spot-top"><span class="spot-name"><span class="dot" style="background:var(--tie)"></span>タイ</span><span class="spot-odds">×8</span></span>
+          <span class="spot-stake" data-stake="T"></span>
+        </button>
+        <button class="spot" type="button" data-spot="B" aria-label="バンカーに賭ける">
+          <span class="spot-top"><span class="spot-name"><span class="dot B"></span>バンカー</span><span class="spot-odds" id="bank-odds">×0.95</span></span>
+          <span class="spot-stake" data-stake="B"></span>
+        </button>
       </div>
-    </fieldset>
-    <fieldset>
-      <legend>賭け金</legend>
-      <div class="seg three">
-        <input type="radio" name="bet" id="bet-50" value="50"><label for="bet-50">50</label>
-        <input type="radio" name="bet" id="bet-100" value="100" checked><label for="bet-100">100</label>
-        <input type="radio" name="bet" id="bet-500" value="500"><label for="bet-500">500</label>
+
+      <div class="chiprow">
+        <div class="chips" id="chips" role="group" aria-label="チップを選ぶ">
+          <button class="chip" type="button" data-chip="5" aria-pressed="false">5</button>
+          <button class="chip c25" type="button" data-chip="25" aria-pressed="true">25</button>
+          <button class="chip c100" type="button" data-chip="100" aria-pressed="false">100</button>
+          <button class="chip c500" type="button" data-chip="500" aria-pressed="false">500</button>
+        </div>
+        <div class="readout"><span>今回の賭け</span><b id="stake" class="zero">0</b></div>
       </div>
-    </fieldset>
-    <label class="opt" for="nocom"><input type="checkbox" id="nocom">ノーコミッション(バンカー6の勝ちだけ半額)</label>
-    <button class="deal" id="deal" type="button">カードを配る</button>
-  </section>
 
-  <section aria-label="出目表">
-    <div class="section-head">
-      <h2>出目表</h2>
-      <button class="link-btn" id="reset" type="button">チップと出目をリセット</button>
-    </div>
-    <div class="beads" id="beads"></div>
-    <div class="ratio" id="ratio" aria-hidden="true"></div>
-    <div class="counts" id="counts"></div>
-  </section>
+      <div class="actions">
+        <button class="btn" type="button" id="undo">取り消し</button>
+        <button class="btn" type="button" id="clear">全消し</button>
+        <button class="btn" type="button" id="repeat">同額</button>
+      </div>
 
-  <details>
-    <summary>ルールと配当</summary>
-    <div class="rules">
+      <label class="opt" for="nocom"><input type="checkbox" id="nocom">ノーコミッション(バンカー6の勝ちだけ半額)</label>
+      <button class="deal" id="deal" type="button">観戦で配る</button>
+    </section>
+  </div>
+
+  <!-- ===== 記録 ===== -->
+  <div class="view" id="view-record" role="tabpanel" aria-labelledby="tab-record" hidden>
+    <section class="panel" aria-label="大路">
+      <div class="section-head"><h2>大路</h2></div>
+      <div class="road" id="road" aria-label="これまでの勝敗の並び"></div>
+      <div class="legend">
+        <span><i style="background:var(--banker)"></i>バンカー</span>
+        <span><i style="background:var(--player)"></i>プレイヤー</span>
+        <span><i style="background:var(--tie)"></i>タイ(緑の斜線)</span>
+      </div>
+    </section>
+
+    <section class="panel" aria-label="勝率">
+      <div class="section-head">
+        <h2>勝率</h2>
+        <button class="link-btn" id="reset" type="button">チップと記録をリセット</button>
+      </div>
+      <div class="rate"><span>バンカー</span><span class="rate-bar"><i class="B" id="bar-B" style="width:0%"></i></span><span class="rate-v" id="pct-B">0%</span></div>
+      <div class="rate"><span>プレイヤー</span><span class="rate-bar"><i class="P" id="bar-P" style="width:0%"></i></span><span class="rate-v" id="pct-P">0%</span></div>
+      <div class="rate"><span>タイ</span><span class="rate-bar"><i class="T" id="bar-T" style="width:0%"></i></span><span class="rate-v" id="pct-T">0%</span></div>
+      <div class="facts"><span>連続</span><b id="streak">—</b></div>
+      <div class="facts"><span>総ラウンド</span><b id="rounds">0</b></div>
+    </section>
+
+    <section class="panel" aria-label="出目表">
+      <div class="section-head"><h2>出目表</h2></div>
+      <div class="log-wrap">
+        <table class="log-table">
+          <thead><tr><th scope="col">#</th><th scope="col">プレイヤー</th><th scope="col">バンカー</th><th scope="col">結果</th><th scope="col">損益</th></tr></thead>
+          <tbody id="log"></tbody>
+        </table>
+      </div>
+      <p class="log-empty" id="log-empty">まだラウンドがありません。テーブルに戻って、カードを配ってみてください。</p>
+    </section>
+  </div>
+
+  <!-- ===== ルール ===== -->
+  <div class="view" id="view-rules" role="tabpanel" aria-labelledby="tab-rules" hidden>
+    <section class="panel rules">
+      <h3>カードの数え方</h3>
       <ul>
         <li>合計は一の位だけを見ます。Aは1、2〜9はそのまま、10・J・Q・Kは0です。</li>
         <li>最初の2枚でどちらかが8か9なら「ナチュラル」で、3枚目は引きません。</li>
+      </ul>
+      <h3>3枚目を引く条件</h3>
+      <ul>
         <li>プレイヤーは0〜5で3枚目を引き、6〜7は引きません。</li>
         <li>バンカーは、プレイヤーが引かなければ0〜5で引き、6〜7は引きません。プレイヤーが3枚目を引いたときは次の表で決まります。</li>
       </ul>
       <div class="scroll-x">
-        <table>
+        <table class="ref">
           <thead><tr><th>バンカーの合計</th><th>引く条件(プレイヤーの3枚目)</th></tr></thead>
           <tbody>
             <tr><td>0〜2</td><td>何が出ても引く</td></tr>
@@ -351,22 +530,25 @@ th { color: var(--text); font-weight: 500; }
           </tbody>
         </table>
       </div>
-      <ul style="margin-top:12px">
+      <h3>賭け方と配当</h3>
+      <ul>
+        <li>チップ(5・25・100・500)を選んで、マスを押すと賭けられます。プレイヤー・タイ・バンカーに同時に賭けられ、1つのマスには1,000までです。</li>
+        <li>「取り消し」で直前の1回分を戻し、「全消し」ですべて戻します。「同額」は前回と同じ賭けを置きます。</li>
         <li>配当はプレイヤー1倍、バンカー0.95倍(手数料5%、端数は切り捨て)、タイ8倍です。</li>
-        <li>「ノーコミッション」をオンにすると手数料がなくなり、バンカーは1倍で払い戻されます。ただし、バンカーが合計6で勝ったときだけ0.5倍(半額、端数は切り捨て)になります。</li>
         <li>タイのときは、プレイヤーとバンカーへの賭け金は戻ります。</li>
+        <li>「ノーコミッション」をオンにすると手数料がなくなり、バンカーは1倍で払い戻されます。ただし、バンカーが合計6で勝ったときだけ0.5倍(半額、端数は切り捨て)になります。</li>
+        <li>賭けを置かずに配ると「観戦」になり、チップは動きません。</li>
       </ul>
-    </div>
-  </details>
-
-  <p class="fine">チップは練習用の仮想のもので、お金とは関係ありません。8デッキ(416枚)のシューから引き、残りが20枚を切ると入れ替えます。</p>
+      <p class="fine">チップは練習用の仮想のもので、お金とは関係ありません。8デッキ(416枚)のシューから引き、残りが20枚を切ると入れ替えます。記録はこのブラウザに保存されます。</p>
+    </section>
+  </div>
 </div>
 
 <script>
 (function () {
   'use strict';
 
-  // ---------- カードの準備 ----------
+  // ---------- 定数 ----------
   var SUITS = [
     { mark: '♠', red: false, label: 'スペード' },
     { mark: '♥', red: true, label: 'ハート' },
@@ -376,21 +558,83 @@ th { color: var(--text); font-weight: 500; }
   var RANKS = ['A', '2', '3', '4', '5', '6', '7', '8', '9', '10', 'J', 'Q', 'K'];
   var DECKS = 8;
   var NAMES = { P: 'プレイヤー', B: 'バンカー', T: 'タイ' };
+  var SPOTS = ['P', 'T', 'B'];
   var START_CHIPS = 1000;
+  var MAX_SPOT = 1000;
+  var RESHUFFLE_AT = 20;
+  var LOG_LIMIT = 60;
+  var KEEP = 300;
+  var SAVE_KEY = 'baccarat.chips.v2';
   var DELAY = window.matchMedia('(prefers-reduced-motion: reduce)').matches ? 120 : 520;
 
   // ---------- 状態 ----------
-  var shoe = [];
-  var balance = START_CHIPS;
-  var history = [];
-  var busy = false;
+  var state = {
+    balance: START_CHIPS,
+    lastNet: 0,
+    bets: { P: 0, T: 0, B: 0 },
+    betStack: [],
+    lastBets: { P: 0, T: 0, B: 0 },
+    chip: 25,
+    noCom: false,
+    shoe: [],
+    history: [],
+    stats: { P: 0, B: 0, T: 0 },
+    busy: false
+  };
   var hands = { P: [], B: [] };
 
   function $(id) { return document.getElementById(id); }
+  function all(sel) { return Array.prototype.slice.call(document.querySelectorAll(sel)); }
   function fmt(n) { return n.toLocaleString('ja-JP'); }
   function wait(ms) { return new Promise(function (resolve) { setTimeout(resolve, ms); }); }
+  function signed(n) { return (n > 0 ? '+' : n < 0 ? '−' : '±') + fmt(Math.abs(n)); }
+  function totalBets() { return state.bets.P + state.bets.T + state.bets.B; }
 
-  // シュー(カードの山)を作ってシャッフルする
+  // ---------- 保存(使えない環境でも動くようにする) ----------
+  function save() {
+    try {
+      localStorage.setItem(SAVE_KEY, JSON.stringify({
+        balance: state.balance,
+        lastNet: state.lastNet,
+        history: state.history.slice(-KEEP),
+        stats: state.stats,
+        lastBets: state.lastBets,
+        noCom: state.noCom
+      }));
+    } catch (e) {}
+  }
+
+  function int(n) { return typeof n === 'number' && isFinite(n) ? Math.max(0, Math.floor(n)) : 0; }
+
+  function load() {
+    try {
+      var raw = localStorage.getItem(SAVE_KEY);
+      if (!raw) return;
+      var s = JSON.parse(raw);
+      if (typeof s.balance === 'number' && isFinite(s.balance)) state.balance = Math.max(0, Math.floor(s.balance));
+      if (typeof s.lastNet === 'number' && isFinite(s.lastNet)) state.lastNet = Math.floor(s.lastNet);
+      if (Array.isArray(s.history)) {
+        state.history = s.history.filter(function (e) {
+          return e && (e.w === 'P' || e.w === 'B' || e.w === 'T');
+        }).map(function (e) {
+          return {
+            w: e.w,
+            p: Array.isArray(e.p) ? e.p : [],
+            b: Array.isArray(e.b) ? e.b : [],
+            pv: typeof e.pv === 'number' ? e.pv : null,
+            bv: typeof e.bv === 'number' ? e.bv : null,
+            net: typeof e.net === 'number' ? e.net : 0,
+            watch: !!e.watch
+          };
+        }).slice(-KEEP);
+      }
+      if (s.stats) state.stats = { P: int(s.stats.P), B: int(s.stats.B), T: int(s.stats.T) };
+      if (s.lastBets) state.lastBets = { P: int(s.lastBets.P), T: int(s.lastBets.T), B: int(s.lastBets.B) };
+      state.noCom = !!s.noCom;
+    } catch (e) {}
+  }
+
+  // ---------- カードの準備 ----------
   function newShoe() {
     var cards = [];
     for (var d = 0; d < DECKS; d++) {
@@ -440,7 +684,7 @@ th { color: var(--text); font-weight: 500; }
     var B = [];
     var order = [];
     function give(side, hand) {
-      var card = shoe.pop();
+      var card = state.shoe.pop();
       hand.push(card);
       order.push({ side: side, card: card });
     }
@@ -473,7 +717,17 @@ th { color: var(--text); font-weight: 500; }
     return bankerTotal === 6 ? Math.floor(bet * 0.5) : bet;
   }
 
-  // ---------- 表示 ----------
+  // 各マスの損益(賭け金を引いたあとの増減)を返す。賭けていないマスは0。
+  // タイのとき、プレイヤーとバンカーの賭けは戻る(損益0)。
+  function spotNets(bets, winner, bankerTotal, noCom) {
+    var nets = { P: 0, T: 0, B: 0 };
+    if (bets.P > 0) nets.P = winner === 'P' ? bets.P : winner === 'T' ? 0 : -bets.P;
+    if (bets.B > 0) nets.B = winner === 'B' ? bankerPayout(bets.B, bankerTotal, noCom) : winner === 'T' ? 0 : -bets.B;
+    if (bets.T > 0) nets.T = winner === 'T' ? bets.T * 8 : -bets.T;
+    return nets;
+  }
+
+  // ---------- 表示: 手札 ----------
   function cardHtml(c, fresh) {
     return '<div class="card' + (c.red ? ' red' : '') + (fresh ? ' fresh' : '') +
       '" role="img" aria-label="' + c.label + 'の' + c.rank + '">' +
@@ -487,32 +741,6 @@ th { color: var(--text); font-weight: 500; }
     for (var i = cards.length; i < 2; i++) html += '<div class="slot"></div>';
     $('cards-' + side).innerHTML = html;
     $('total-' + side).textContent = cards.length ? total(cards) : '–';
-  }
-
-  function updateStatus() {
-    $('balance').textContent = fmt(balance);
-    $('shoe').textContent = fmt(shoe.length);
-  }
-
-  function renderHistory() {
-    var recent = history.slice(-60);
-    var html = '';
-    recent.forEach(function (h) {
-      html += '<span class="bead ' + h.w + '" title="' + NAMES[h.w] + ' ' + h.pt + '-' + h.bt + '">' + h.w + '</span>';
-    });
-    for (var i = recent.length; i < 60; i++) html += '<span class="bead empty"></span>';
-    $('beads').innerHTML = html;
-
-    var count = { P: 0, B: 0, T: 0 };
-    history.forEach(function (h) { count[h.w]++; });
-    var ratio = '';
-    ['P', 'B', 'T'].forEach(function (k) {
-      ratio += '<i class="' + k + '" style="flex-grow:' + count[k] + '"></i>';
-    });
-    $('ratio').innerHTML = ratio;
-    $('counts').innerHTML =
-      '<span>プレイヤー</span>' + count.P + '<span>バンカー</span>' + count.B + '<span>タイ</span>' + count.T +
-      '<span>計</span>' + history.length;
   }
 
   function setNote(side, round) {
@@ -529,22 +757,230 @@ th { color: var(--text); font-weight: 500; }
     $('result').innerHTML = '<p class="pay' + (warn ? ' warn' : '') + '">' + html + '</p>';
   }
 
-  // ---------- 1回分の流れ ----------
-  async function deal(demo) {
-    if (busy) return;
-    var side = demo ? 'none' : document.querySelector('input[name="side"]:checked').value;
-    var bet = Number(document.querySelector('input[name="bet"]:checked').value);
-    if (side !== 'none' && bet > balance) {
-      showMessage('チップが足りません。賭け金を下げるか、観戦に切り替えてください。', true);
+  // ---------- 表示: ヘッダーと賭け ----------
+  function renderTop() {
+    $('balance').textContent = fmt(state.balance);
+    $('shoe').textContent = fmt(state.shoe.length);
+    var el = $('lastnet');
+    el.textContent = signed(state.lastNet);
+    el.className = state.lastNet > 0 ? 'pos' : state.lastNet < 0 ? 'neg' : '';
+  }
+
+  function denomOf(amount) {
+    return amount >= 500 ? 500 : amount >= 100 ? 100 : amount >= 25 ? 25 : 5;
+  }
+
+  function dealLabel() { return totalBets() > 0 ? 'カードを配る' : '観戦で配る'; }
+
+  function renderSpots() {
+    SPOTS.forEach(function (k) {
+      var amount = state.bets[k];
+      var btn = document.querySelector('.spot[data-spot="' + k + '"]');
+      var holder = document.querySelector('[data-stake="' + k + '"]');
+      btn.classList.toggle('has-bet', amount > 0);
+      btn.disabled = state.busy;
+      holder.innerHTML = amount > 0
+        ? '<span class="chip mini-chip c' + denomOf(amount) + '" aria-hidden="true">' + denomOf(amount) + '</span>' + fmt(amount)
+        : '';
+    });
+    var stake = totalBets();
+    $('stake').textContent = fmt(stake);
+    $('stake').className = stake > 0 ? '' : 'zero';
+    $('undo').disabled = state.busy || state.betStack.length === 0;
+    $('clear').disabled = state.busy || stake === 0;
+    var last = state.lastBets;
+    $('repeat').disabled = state.busy || (last.P + last.T + last.B) === 0;
+    if (!state.busy) $('deal').textContent = dealLabel();
+  }
+
+  function renderChips() {
+    all('.chip[data-chip]').forEach(function (btn) {
+      btn.setAttribute('aria-pressed', String(Number(btn.getAttribute('data-chip')) === state.chip));
+    });
+  }
+
+  function showBankerOdds() {
+    $('bank-odds').textContent = state.noCom ? '×1・6は½' : '×0.95';
+  }
+
+  // ---------- 表示: 記録 ----------
+  // 大路: 同じ勝者が続く間は縦に並べ、変わったら次の列へ(6個で次の列へ)。タイは直前の丸に印を付ける。
+  function roadColumns(history) {
+    var cols = [];
+    history.forEach(function (h) {
+      if (h.w === 'T') {
+        if (cols.length) {
+          var lastCol = cols[cols.length - 1];
+          lastCol[lastCol.length - 1].ties++;
+        }
+        return;
+      }
+      var col = cols[cols.length - 1];
+      if (col && col.length < 6 && col[col.length - 1].w === h.w) col.push({ w: h.w, ties: 0 });
+      else cols.push([{ w: h.w, ties: 0 }]);
+    });
+    return cols;
+  }
+
+  function renderRoad() {
+    var cols = roadColumns(state.history).slice(-30);
+    var html = '';
+    var shown = Math.max(cols.length, 14);
+    for (var c = 0; c < shown; c++) {
+      var col = cols[c] || [];
+      html += '<div class="road-col">';
+      for (var r = 0; r < 6; r++) {
+        var e = col[r];
+        if (e) {
+          html += '<div class="road-cell ' + e.w + '"><i></i>' + (e.ties ? '<u>' + (e.ties > 1 ? '╱╱' : '╱') + '</u>' : '') + '</div>';
+        } else {
+          html += '<div class="road-cell"></div>';
+        }
+      }
+      html += '</div>';
+    }
+    $('road').innerHTML = html;
+  }
+
+  function streakOf(history) {
+    if (!history.length) return null;
+    var last = history[history.length - 1].w;
+    if (last === 'T') return { w: 'T', n: 1 };
+    var n = 0;
+    for (var i = history.length - 1; i >= 0; i--) {
+      if (history[i].w === last) n++;
+      else if (history[i].w === 'T') continue;
+      else break;
+    }
+    return { w: last, n: n };
+  }
+
+  function renderStats() {
+    var s = state.stats;
+    var sum = s.P + s.B + s.T;
+    ['P', 'B', 'T'].forEach(function (k) {
+      var pct = sum ? s[k] / sum * 100 : 0;
+      $('bar-' + k).style.width = pct + '%';
+      $('pct-' + k).textContent = Math.round(pct) + '%';
+    });
+    $('rounds').textContent = fmt(sum);
+    $('badge').textContent = sum > 99 ? '99+' : String(sum);
+    var st = streakOf(state.history);
+    var el = $('streak');
+    if (!st) { el.textContent = '—'; el.className = ''; }
+    else { el.textContent = st.w + ' × ' + st.n; el.className = 'st-' + st.w; }
+  }
+
+  function cardsMarkup(arr) {
+    if (!arr || !arr.length) return '—';
+    return arr.map(function (c) { return '<span class="' + (c.red ? 'r' : '') + '">' + c.t + '</span>'; }).join(' ');
+  }
+
+  function renderLog() {
+    var rows = state.history.slice(-LOG_LIMIT).reverse();
+    $('log-empty').hidden = rows.length > 0;
+    var sum = state.stats.P + state.stats.B + state.stats.T;
+    $('log').innerHTML = rows.map(function (e, i) {
+      var netCls = e.net > 0 ? 'pos' : e.net < 0 ? 'neg' : 'flat';
+      var netText = e.watch ? '観戦' : signed(e.net);
+      return '<tr>' +
+        '<td class="log-i">' + (sum - i) + '</td>' +
+        '<td class="log-cards">' + cardsMarkup(e.p) + (typeof e.pv === 'number' ? '<b>' + e.pv + '</b>' : '') + '</td>' +
+        '<td class="log-cards">' + cardsMarkup(e.b) + (typeof e.bv === 'number' ? '<b>' + e.bv + '</b>' : '') + '</td>' +
+        '<td><span class="res ' + e.w + '" title="' + NAMES[e.w] + '"><span class="sr">' + NAMES[e.w] + '</span><span aria-hidden="true">' + e.w + '</span></span></td>' +
+        '<td class="log-net ' + netCls + '">' + netText + '</td>' +
+        '</tr>';
+    }).join('');
+  }
+
+  function renderAll() {
+    renderTop();
+    renderSpots();
+    renderChips();
+    renderRoad();
+    renderStats();
+    renderLog();
+    showBankerOdds();
+    $('nocom').checked = state.noCom;
+  }
+
+  // ---------- 賭ける ----------
+  function placeBet(spot) {
+    if (state.busy) return;
+    var amount = state.chip;
+    if (totalBets() + amount > state.balance) {
+      showMessage('持ちチップが足りません。チップを小さくするか、記録タブでリセットしてください。', true);
       return;
     }
+    if (state.bets[spot] + amount > MAX_SPOT) {
+      showMessage('1つのマスには' + fmt(MAX_SPOT) + 'までです。', true);
+      return;
+    }
+    state.bets[spot] += amount;
+    state.betStack.push({ spot: spot, amount: amount });
+    $('result').innerHTML = '';
+    renderSpots();
+  }
 
-    busy = true;
-    $('deal').disabled = true;
-    var noCom = $('nocom').checked; // 1回の途中で設定が変わっても、この回は開始時の設定で払う
+  function undoBet() {
+    if (state.busy) return;
+    var last = state.betStack.pop();
+    if (!last) return;
+    state.bets[last.spot] = Math.max(0, state.bets[last.spot] - last.amount);
+    renderSpots();
+  }
+
+  function clearBets() {
+    if (state.busy) return;
+    state.bets = { P: 0, T: 0, B: 0 };
+    state.betStack = [];
+    renderSpots();
+  }
+
+  function repeatBets() {
+    if (state.busy) return;
+    var last = state.lastBets;
+    var sum = last.P + last.T + last.B;
+    if (!sum) return;
+    if (sum > state.balance) {
+      showMessage('持ちチップが足りません。前回と同じ額は置けません。', true);
+      return;
+    }
+    state.bets = { P: last.P, T: last.T, B: last.B };
+    state.betStack = [];
+    SPOTS.forEach(function (k) { if (last[k]) state.betStack.push({ spot: k, amount: last[k] }); });
+    $('result').innerHTML = '';
+    renderSpots();
+  }
+
+  // ---------- 1回分の流れ ----------
+  function setBusy(busy) {
+    state.busy = busy;
+    $('deal').disabled = busy;
+    if (busy) $('deal').textContent = '配っています…';
+    renderSpots();
+  }
+
+  async function deal() {
+    if (state.busy) return;
+    var stake = totalBets();
+    var watched = stake === 0; // 賭けがなければ観戦
+    if (stake > state.balance) {
+      showMessage('持ちチップが足りません。', true);
+      return;
+    }
+    var noCom = state.noCom; // 1回の途中で設定が変わっても、この回は開始時の設定で払う
+    var bets = { P: state.bets.P, T: state.bets.T, B: state.bets.B };
+
+    setBusy(true);
+    if (!watched) {
+      state.lastBets = bets;
+      state.balance -= stake;
+    }
+    renderTop();
 
     var reshuffled = false;
-    if (shoe.length < 20) { shoe = newShoe(); reshuffled = true; }
+    if (state.shoe.length < RESHUFFLE_AT) { state.shoe = newShoe(); reshuffled = true; }
 
     // テーブルを空にする
     hands = { P: [], B: [] };
@@ -557,16 +993,16 @@ th { color: var(--text); font-weight: 500; }
     renderHand('B');
 
     var round = playRound();
-    updateStatus();
+    renderTop();
 
     // 配る順番どおりに1枚ずつ表示する
     for (var i = 0; i < round.order.length; i++) {
       var step = round.order[i];
-      await wait(demo ? 0 : DELAY);
+      await wait(DELAY);
       hands[step.side].push(step.card);
       renderHand(step.side, hands[step.side].length - 1);
     }
-    await wait(demo ? 0 : 250);
+    await wait(250);
 
     // 勝敗の判定
     var pt = total(round.P);
@@ -576,61 +1012,146 @@ th { color: var(--text); font-weight: 500; }
     setNote('P', round);
     setNote('B', round);
 
-    // チップの計算
-    var delta = 0;
-    var pay = '観戦のため、チップは動きません。';
-    if (side !== 'none') {
-      if (winner === 'T') {
-        if (side === 'T') { delta = bet * 8; pay = 'タイに的中。+' + fmt(delta); }
-        else pay = 'タイのためプッシュ。賭け金は戻ります。';
-      } else if (side === winner) {
-        delta = winner === 'B' ? bankerPayout(bet, bt, noCom) : bet;
-        var note = '';
-        if (winner === 'B') note = noCom ? (bt === 6 ? '(バンカー6の勝ちは半額)' : '') : '(手数料5%を引いた額)';
-        pay = NAMES[side] + 'に的中。+' + fmt(delta) + note;
-      } else {
-        delta = -bet;
-        pay = '外れ。−' + fmt(bet);
-      }
-    }
-    balance += delta;
-    if (reshuffled && !demo) pay += ' シューを入れ替えました。';
+    // チップの計算(賭けたマスごとの損益を足して、賭け金と一緒に戻す)
+    var nets = spotNets(bets, winner, bt, noCom);
+    var net = nets.P + nets.T + nets.B;
+    if (!watched) state.balance += stake + net;
+    state.lastNet = watched ? 0 : net;
+    state.stats[winner] += 1;
+    state.history.push({
+      w: winner,
+      p: round.P.map(function (c) { return { t: c.rank + c.mark, red: c.red }; }),
+      b: round.B.map(function (c) { return { t: c.rank + c.mark, red: c.red }; }),
+      pv: pt,
+      bv: bt,
+      net: state.lastNet,
+      watch: watched
+    });
+    if (state.history.length > KEEP) state.history.shift();
 
-    history.push({ w: winner, pt: pt, bt: bt });
+    var pay;
+    if (watched) {
+      pay = '観戦のため、チップは動きません。';
+    } else {
+      var parts = [];
+      SPOTS.forEach(function (k) {
+        if (bets[k] > 0) parts.push(NAMES[k] + ' ' + signed(nets[k]));
+      });
+      var cls = net > 0 ? 'pos' : net < 0 ? 'neg' : '';
+      pay = '合計 <strong class="' + cls + '">' + signed(net) + '</strong>(' + parts.join(' / ') + ')';
+      if (winner === 'B' && bets.B > 0 && noCom && bt === 6) pay += ' バンカー6の勝ちは半額です。';
+      if (winner === 'T' && (bets.P > 0 || bets.B > 0)) pay += ' タイのため、プレイヤーとバンカーの賭けは戻ります。';
+    }
+    if (reshuffled) pay += ' シューを入れ替えました。';
+
     $('result').innerHTML =
       '<span class="tag ' + winner + '">' + (winner === 'T' ? 'タイ(引き分け)' : NAMES[winner] + 'の勝ち') + '</span>' +
       '<span class="score">プレイヤー ' + pt + ' / バンカー ' + bt + '</span>' +
       '<p class="pay">' + pay + '</p>';
 
-    updateStatus();
-    renderHistory();
-    busy = false;
-    $('deal').disabled = false;
+    // 賭けは配るたびに空に戻す(観戦のときは何も置いていない)
+    state.bets = { P: 0, T: 0, B: 0 };
+    state.betStack = [];
+    save();
+    renderTop();
+    renderRoad();
+    renderStats();
+    renderLog();
+    setBusy(false);
+    $('deal').textContent = dealLabel();
   }
 
-  function reset() {
-    if (busy) return;
-    balance = START_CHIPS;
-    history = [];
-    shoe = newShoe();
-    renderHistory();
-    deal(true);
+  // ---------- リセット(2回押して実行) ----------
+  var resetTimer = null;
+  function resetAll() {
+    var btn = $('reset');
+    if (state.busy) return;
+    if (!btn.classList.contains('armed')) {
+      btn.classList.add('armed');
+      btn.textContent = 'もう一度押すとリセットします';
+      clearTimeout(resetTimer);
+      resetTimer = setTimeout(function () {
+        btn.classList.remove('armed');
+        btn.textContent = 'チップと記録をリセット';
+      }, 4000);
+      return;
+    }
+    clearTimeout(resetTimer);
+    btn.classList.remove('armed');
+    btn.textContent = 'チップと記録をリセット';
+    state.balance = START_CHIPS;
+    state.lastNet = 0;
+    state.bets = { P: 0, T: 0, B: 0 };
+    state.betStack = [];
+    state.lastBets = { P: 0, T: 0, B: 0 };
+    state.history = [];
+    state.stats = { P: 0, B: 0, T: 0 };
+    state.shoe = newShoe();
+    hands = { P: [], B: [] };
+    renderHand('P');
+    renderHand('B');
+    $('hand-P').classList.remove('win');
+    $('hand-B').classList.remove('win');
+    $('note-P').textContent = '';
+    $('note-B').textContent = '';
+    showMessage('チップと記録をリセットしました。');
+    save();
+    renderAll();
   }
 
-  $('deal').addEventListener('click', function () { deal(false); });
-  $('reset').addEventListener('click', reset);
-
-  // ノーコミッションの切り替えに合わせて、バンカーの倍率表示を変える
-  function showBankerOdds() {
-    $('bank-odds').textContent = $('nocom').checked ? '×1・6は½' : '×0.95';
+  // ---------- タブ ----------
+  function bindTabs() {
+    var tabs = all('[role="tab"]');
+    function select(idx) {
+      tabs.forEach(function (t, i) {
+        var on = i === idx;
+        t.setAttribute('aria-selected', String(on));
+        t.tabIndex = on ? 0 : -1;
+        $(t.getAttribute('aria-controls')).hidden = !on;
+      });
+    }
+    tabs.forEach(function (t, i) {
+      t.addEventListener('click', function () { select(i); });
+      t.addEventListener('keydown', function (ev) {
+        var n = -1;
+        if (ev.key === 'ArrowRight') n = (i + 1) % tabs.length;
+        else if (ev.key === 'ArrowLeft') n = (i - 1 + tabs.length) % tabs.length;
+        else if (ev.key === 'Home') n = 0;
+        else if (ev.key === 'End') n = tabs.length - 1;
+        if (n >= 0) { ev.preventDefault(); select(n); tabs[n].focus(); }
+      });
+    });
   }
-  $('nocom').addEventListener('change', showBankerOdds);
-  showBankerOdds();
 
-  // 起動時に1回、観戦で配っておく(チップは動かない)
-  shoe = newShoe();
-  renderHistory();
-  deal(true);
+  // ---------- 起動 ----------
+  load();
+  state.shoe = newShoe();
+
+  all('.spot[data-spot]').forEach(function (btn) {
+    btn.addEventListener('click', function () { placeBet(btn.getAttribute('data-spot')); });
+  });
+  all('.chip[data-chip]').forEach(function (btn) {
+    btn.addEventListener('click', function () {
+      state.chip = Number(btn.getAttribute('data-chip'));
+      renderChips();
+    });
+  });
+  $('undo').addEventListener('click', undoBet);
+  $('clear').addEventListener('click', clearBets);
+  $('repeat').addEventListener('click', repeatBets);
+  $('deal').addEventListener('click', deal);
+  $('reset').addEventListener('click', resetAll);
+  $('nocom').addEventListener('change', function () {
+    state.noCom = $('nocom').checked;
+    showBankerOdds();
+    save();
+  });
+  bindTabs();
+
+  renderHand('P');
+  renderHand('B');
+  renderAll();
+  showMessage('チップを選んでマスを押し、「カードを配る」を押してください。賭けなしで配ると観戦になります。');
 })();
 </script>
 
