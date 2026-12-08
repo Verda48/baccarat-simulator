@@ -191,6 +191,8 @@ legend { padding: 0; margin-bottom: 6px; font-size: 12px; color: var(--muted); l
 .deal:hover:not(:disabled) { filter: brightness(1.08); }
 .deal:focus-visible, .link-btn:focus-visible, summary:focus-visible { outline: 2px solid #fff; outline-offset: 2px; }
 .deal:disabled { opacity: 0.5; cursor: default; }
+.opt { display: flex; align-items: center; gap: 10px; font-size: 14px; cursor: pointer; }
+.opt input { width: 20px; height: 20px; margin: 0; accent-color: var(--line); }
 
 /* ---------- 出目表 ---------- */
 .section-head { display: flex; justify-content: space-between; align-items: baseline; gap: 12px; margin-bottom: 10px; }
@@ -300,7 +302,7 @@ th { color: var(--text); font-weight: 500; }
       <legend>賭け先</legend>
       <div class="seg four">
         <input type="radio" name="side" id="side-P" value="P" checked><label for="side-P">プレイヤー<small>×1</small></label>
-        <input type="radio" name="side" id="side-B" value="B"><label for="side-B">バンカー<small>×0.95</small></label>
+        <input type="radio" name="side" id="side-B" value="B"><label for="side-B">バンカー<small id="bank-odds">×0.95</small></label>
         <input type="radio" name="side" id="side-T" value="T"><label for="side-T">タイ<small>×8</small></label>
         <input type="radio" name="side" id="side-none" value="none"><label for="side-none">観戦<small>賭けなし</small></label>
       </div>
@@ -313,6 +315,7 @@ th { color: var(--text); font-weight: 500; }
         <input type="radio" name="bet" id="bet-500" value="500"><label for="bet-500">500</label>
       </div>
     </fieldset>
+    <label class="opt" for="nocom"><input type="checkbox" id="nocom">ノーコミッション(バンカー6の勝ちだけ半額)</label>
     <button class="deal" id="deal" type="button">カードを配る</button>
   </section>
 
@@ -350,6 +353,7 @@ th { color: var(--text); font-weight: 500; }
       </div>
       <ul style="margin-top:12px">
         <li>配当はプレイヤー1倍、バンカー0.95倍(手数料5%、端数は切り捨て)、タイ8倍です。</li>
+        <li>「ノーコミッション」をオンにすると手数料がなくなり、バンカーは1倍で払い戻されます。ただし、バンカーが合計6で勝ったときだけ0.5倍(半額、端数は切り捨て)になります。</li>
         <li>タイのときは、プレイヤーとバンカーへの賭け金は戻ります。</li>
       </ul>
     </div>
@@ -462,6 +466,13 @@ th { color: var(--text); font-weight: 500; }
     return { P: P, B: B, order: order, natural: natural, playerDrew: playerDrew, bankerDrew: bankerDrew };
   }
 
+  // バンカーに賭けて勝ったときの増える額。
+  // 通常は手数料5%を引いた0.95倍。ノーコミッションは1倍で、バンカー6の勝ちだけ0.5倍。
+  function bankerPayout(bet, bankerTotal, noCom) {
+    if (!noCom) return Math.floor(bet * 0.95);
+    return bankerTotal === 6 ? Math.floor(bet * 0.5) : bet;
+  }
+
   // ---------- 表示 ----------
   function cardHtml(c, fresh) {
     return '<div class="card' + (c.red ? ' red' : '') + (fresh ? ' fresh' : '') +
@@ -530,6 +541,7 @@ th { color: var(--text); font-weight: 500; }
 
     busy = true;
     $('deal').disabled = true;
+    var noCom = $('nocom').checked; // 1回の途中で設定が変わっても、この回は開始時の設定で払う
 
     var reshuffled = false;
     if (shoe.length < 20) { shoe = newShoe(); reshuffled = true; }
@@ -572,8 +584,10 @@ th { color: var(--text); font-weight: 500; }
         if (side === 'T') { delta = bet * 8; pay = 'タイに的中。+' + fmt(delta); }
         else pay = 'タイのためプッシュ。賭け金は戻ります。';
       } else if (side === winner) {
-        delta = winner === 'B' ? Math.floor(bet * 0.95) : bet;
-        pay = NAMES[side] + 'に的中。+' + fmt(delta) + (winner === 'B' ? '(手数料5%を引いた額)' : '');
+        delta = winner === 'B' ? bankerPayout(bet, bt, noCom) : bet;
+        var note = '';
+        if (winner === 'B') note = noCom ? (bt === 6 ? '(バンカー6の勝ちは半額)' : '') : '(手数料5%を引いた額)';
+        pay = NAMES[side] + 'に的中。+' + fmt(delta) + note;
       } else {
         delta = -bet;
         pay = '外れ。−' + fmt(bet);
@@ -605,6 +619,13 @@ th { color: var(--text); font-weight: 500; }
 
   $('deal').addEventListener('click', function () { deal(false); });
   $('reset').addEventListener('click', reset);
+
+  // ノーコミッションの切り替えに合わせて、バンカーの倍率表示を変える
+  function showBankerOdds() {
+    $('bank-odds').textContent = $('nocom').checked ? '×1・6は½' : '×0.95';
+  }
+  $('nocom').addEventListener('change', showBankerOdds);
+  showBankerOdds();
 
   // 起動時に1回、観戦で配っておく(チップは動かない)
   shoe = newShoe();
